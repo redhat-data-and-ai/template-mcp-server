@@ -308,6 +308,14 @@ class Settings(BaseSettings):
             "example": True,
         },
     )
+    ENABLE_MCP_CONNECTION_FILTER: bool = Field(
+        default=True,
+        json_schema_extra={
+            "env": "ENABLE_MCP_CONNECTION_FILTER",
+            "description": "Downgrade expected MCP client disconnect errors to DEBUG level",
+            "example": True,
+        },
+    )
     ENABLE_AUTH: bool = Field(
         default=True,
         json_schema_extra={

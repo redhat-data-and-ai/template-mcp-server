@@ -73,6 +73,45 @@ THIRD_PARTY_LOGGERS: Set[str] = (
 
 ERROR_ONLY_LOGGERS: Set[str] = ML_AI_LOGGERS | OBSERVABILITY_LOGGERS
 
+MCP_CONNECTION_FILTER_LOGGERS = ("mcp", "uvicorn.error", "starlette")
+EXPECTED_DISCONNECT_PATTERNS = (
+    "client disconnected",
+    "connection reset",
+    "broken pipe",
+)
+
+
+class MCPConnectionErrorFilter(logging.Filter):
+    """Downgrade expected MCP client disconnect errors from ERROR/WARNING to DEBUG."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        parts = [record.getMessage()]
+        if record.exc_info and record.exc_info[1] is not None:
+            parts.append(str(record.exc_info[1]))
+        haystack = " ".join(parts).lower()
+
+        if any(pattern in haystack for pattern in EXPECTED_DISCONNECT_PATTERNS):
+            if record.levelno >= logging.WARNING:
+                record.levelno = logging.DEBUG
+                record.levelname = "DEBUG"
+        return True
+
+
+def configure_mcp_connection_filter(enabled: bool = True) -> None:
+    """Attach or remove ``MCPConnectionErrorFilter`` on MCP/ASGI server loggers."""
+    for logger_name in MCP_CONNECTION_FILTER_LOGGERS:
+        target_logger = logging.getLogger(logger_name)
+        existing = [
+            f for f in target_logger.filters if isinstance(f, MCPConnectionErrorFilter)
+        ]
+        if enabled:
+            if not existing:
+                target_logger.addFilter(MCPConnectionErrorFilter())
+        else:
+            for f in existing:
+                target_logger.removeFilter(f)
+
+
 _LOGGING_CONFIGURED = False
 
 
