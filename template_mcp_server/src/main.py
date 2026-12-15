@@ -8,10 +8,15 @@ import uvicorn
 from template_mcp_server.src.api import app
 from template_mcp_server.src.settings import settings
 from template_mcp_server.src.settings import validate_config as validate_config_func
-from template_mcp_server.utils.pylogger import get_python_logger, get_uvicorn_log_config
+from template_mcp_server.utils.pylogger import (
+    configure_mcp_connection_filter,
+    get_python_logger,
+    get_uvicorn_log_config,
+)
 
 # Initialize logger
 logger = get_python_logger()
+configure_mcp_connection_filter(settings.ENABLE_MCP_CONNECTION_FILTER)
 
 
 def validate_config() -> None:
