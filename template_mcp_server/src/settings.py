@@ -308,6 +308,24 @@ class Settings(BaseSettings):
             "example": True,
         },
     )
+    ENABLE_GRACEFUL_SHUTDOWN: bool = Field(
+        default=True,
+        json_schema_extra={
+            "env": "ENABLE_GRACEFUL_SHUTDOWN",
+            "description": "Enable graceful shutdown signal handlers and cleanup timeout",
+            "example": True,
+        },
+    )
+    SHUTDOWN_TIMEOUT_SECONDS: int = Field(
+        default=30,
+        ge=1,
+        le=300,
+        json_schema_extra={
+            "env": "SHUTDOWN_TIMEOUT_SECONDS",
+            "description": "Timeout in seconds for graceful shutdown cleanup",
+            "example": 30,
+        },
+    )
     ENABLE_AUTH: bool = Field(
         default=True,
         json_schema_extra={

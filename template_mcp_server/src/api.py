@@ -4,6 +4,7 @@ It initializes the FastAPI app, configures CORS middleware, and sets up
 the MCP server with appropriate transport protocols.
 """
 
+import asyncio
 import webbrowser
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator, Callable, Optional
@@ -60,18 +61,35 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         raise
 
     # Run MCP lifespan
-    async with mcp_app.lifespan(app):
-        logger.info("Server is ready to accept connections")
-        yield
+    try:
+        async with mcp_app.lifespan(app):
+            logger.info("Server is ready to accept connections")
+            yield
+    except Exception as e:
+        if type(e).__name__ == "ClosedResourceError":
+            logger.debug("MCP resource closed during shutdown", error=str(e))
+        else:
+            raise
 
     # Cleanup storage service
     logger.info("Shutting down storage service...")
     try:
         from template_mcp_server.src.oauth.service import cleanup_storage
 
-        await cleanup_storage()
+        if settings.ENABLE_GRACEFUL_SHUTDOWN:
+            await asyncio.wait_for(
+                cleanup_storage(),
+                timeout=settings.SHUTDOWN_TIMEOUT_SECONDS,
+            )
+        else:
+            await cleanup_storage()
         oauth_service_instance = None
         logger.info("Storage service shutdown complete")
+    except asyncio.TimeoutError:
+        logger.warning(
+            "Storage cleanup timed out during graceful shutdown",
+            timeout_seconds=settings.SHUTDOWN_TIMEOUT_SECONDS,
+        )
     except Exception as e:
         logger.error(f"Error during storage cleanup: {e}")
 
