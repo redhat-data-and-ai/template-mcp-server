@@ -1,7 +1,8 @@
 """Main entry point for the Template MCP Server."""
 
+import signal
 import sys
-from typing import Any, NoReturn
+from typing import Any, Callable, NoReturn, Optional
 
 import uvicorn
 
@@ -77,6 +78,41 @@ def handle_startup_error(error: Exception, context: str = "server startup") -> N
         sys.exit(1)
 
 
+def register_shutdown_handlers(
+    on_shutdown: Optional[Callable[[], None]] = None,
+) -> list[int]:
+    """Register SIGINT/SIGTERM handlers when graceful shutdown is enabled."""
+    if not settings.ENABLE_GRACEFUL_SHUTDOWN:
+        return []
+
+    registered: list[int] = []
+    previous_handlers: dict[int, Any] = {}
+
+    def _handle_signal(signum: int, frame: Any) -> None:
+        sig_name = signal.Signals(signum).name
+        logger.info(
+            "Received shutdown signal, initiating graceful shutdown",
+            signal=sig_name,
+            timeout_seconds=settings.SHUTDOWN_TIMEOUT_SECONDS,
+        )
+        if on_shutdown is not None:
+            on_shutdown()
+        prev = previous_handlers.get(signum)
+        if callable(prev):
+            prev(signum, frame)
+        elif signum == signal.SIGINT:
+            raise KeyboardInterrupt
+
+    for sig_name in ("SIGINT", "SIGTERM"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            previous_handlers[int(sig)] = signal.getsignal(sig)
+            signal.signal(sig, _handle_signal)
+            registered.append(int(sig))
+
+    return registered
+
+
 def main() -> None:
     """Main entry point for the MCP server.
 
@@ -94,6 +130,11 @@ def main() -> None:
         )
 
         uvicorn_config: dict[str, Any] = {}
+        if settings.ENABLE_GRACEFUL_SHUTDOWN:
+            register_shutdown_handlers()
+            uvicorn_config["timeout_graceful_shutdown"] = (
+                settings.SHUTDOWN_TIMEOUT_SECONDS
+            )
         if settings.MCP_SSL_KEYFILE and settings.MCP_SSL_CERTFILE:
             uvicorn_config["ssl_keyfile"] = settings.MCP_SSL_KEYFILE
             uvicorn_config["ssl_certfile"] = settings.MCP_SSL_CERTFILE
